@@ -1,21 +1,33 @@
-name: Windows x64 Build
+name: Build RaceMenu Atelier
 
 "on":
   workflow_dispatch:
-
-permissions:
-  contents: read
+  push:
+    branches:
+      - main
+  pull_request:
 
 jobs:
   build:
-    name: Build RaceMenu Atelier
-    runs-on: windows-2022
+    runs-on: windows-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - name: Install xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: latest
+
+      - name: Verify xmake
+        shell: pwsh
+        run: |
+          Write-Host "Checking xmake installation..."
+          Get-Command xmake -ErrorAction Stop
+          xmake --version
 
       - name: Locate Visual Studio
         id: vs
@@ -44,16 +56,15 @@ jobs:
             }
           }
 
-          cl /Bv
-          xmake f -m release -a x64
-          xmake -y
+          Write-Host "Checking MSVC..."
+          where.exe cl
 
-      - name: Upload build artifacts
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: RaceMenuAtelier-Windows-x64
-          path: |
-            build/**/*.dll
-            **/Release/*.dll
-          if-no-files-found: error
+          Write-Host "Checking xmake..."
+          Get-Command xmake -ErrorAction Stop
+          xmake --version
+
+          Write-Host "Configuring project..."
+          xmake f -m release -a x64
+
+          Write-Host "Building project..."
+          xmake -y
