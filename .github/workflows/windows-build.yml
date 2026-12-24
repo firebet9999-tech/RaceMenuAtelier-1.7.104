@@ -15,19 +15,29 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: false
 
       - name: Install xmake
         uses: xmake-io/github-action-setup-xmake@v1
         with:
           xmake-version: latest
 
-      - name: Verify xmake
+      - name: Install project dependencies
         shell: pwsh
         run: |
-          Write-Host "Checking xmake installation..."
-          Get-Command xmake -ErrorAction Stop
-          xmake --version
+          New-Item -ItemType Directory -Force lib | Out-Null
+
+          git clone --depth 1 --branch ng https://github.com/alandtse/CommonLibVR.git lib/CommonLibSSE-NG
+
+          git clone --depth 1 https://github.com/QTR-Modding/SKSE-Menu-Framework-3-API.git lib/SKSE-Menu-Framework-3-API
+
+          if (-not (Test-Path "lib/CommonLibSSE-NG")) {
+            throw "CommonLibSSE-NG missing"
+          }
+
+          if (-not (Test-Path "lib/SKSE-Menu-Framework-3-API")) {
+            throw "SKSE Menu Framework API missing"
+          }
 
       - name: Locate Visual Studio
         id: vs
@@ -37,12 +47,12 @@ jobs:
           $vsPath = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 
           if (-not $vsPath) {
-            throw "MSVC C++ compiler not found"
+            throw "MSVC compiler not found"
           }
 
           "vs_path=$vsPath" >> $env:GITHUB_OUTPUT
 
-      - name: Setup MSVC and Build
+      - name: Build RaceMenu Atelier
         shell: pwsh
         env:
           VS_PATH: ${{ steps.vs.outputs.vs_path }}
@@ -56,15 +66,27 @@ jobs:
             }
           }
 
-          Write-Host "Checking MSVC..."
           where.exe cl
-
-          Write-Host "Checking xmake..."
-          Get-Command xmake -ErrorAction Stop
           xmake --version
 
-          Write-Host "Configuring project..."
-          xmake f -m release -a x64
+          xmake f -m releasedbg --skyrim_vr=n
 
-          Write-Host "Building project..."
-          xmake -y
+          if ($LASTEXITCODE -ne 0) {
+            throw "xmake configuration failed"
+          }
+
+          xmake build RaceMenuAtelier
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Build failed"
+          }
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: RaceMenuAtelier-Skyrim-AE
+          path: |
+            build/**/*.dll
+            build/**/*.pdb
+          if-no-files-found: warn
+          retention-days: 14
