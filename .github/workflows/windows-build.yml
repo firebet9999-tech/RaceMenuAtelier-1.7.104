@@ -1,66 +1,32 @@
-name: Windows x64 build
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
-
-permissions:
-  contents: read
-
-jobs:
-  build:
-    runs-on: windows-2022
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      # The source archive supplied for this port contains .gitmodules but no
-      # gitlink entries, so initialize the dependency checkouts explicitly.
-      - name: Checkout native dependencies
+name: Setup MSVC and Build
         shell: pwsh
         run: |
-          git clone --depth 1 --branch ng https://github.com/alandtse/CommonLibVR.git lib/CommonLibSSE-NG
-          git clone --depth 1 https://github.com/QTR-Modding/SKSE-Menu-Framework-3-API.git lib/SKSE-Menu-Framework-3-API
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 
-      - name: Set up xmake
-        uses: xmake-io/github-action-setup-xmake@v1
-        with:
-          xmake-version: latest
+          $vsPath = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 
-      - name: Verify toolchain
-        shell: pwsh
-        run: |
-          xmake --version
-          cl 2>&1 | Select-Object -First 3
+          if (-not $vsPath) {
+            throw "Visual Studio C++ Build Tools not found"
+          }
 
-      - name: Apply CommonLib SE/AE vtable correction
-        shell: pwsh
-        run: |
-          git -C lib/CommonLibSSE-NG apply --check ../../patches/CommonLibSSE-NG-TESObjectREFR-Unk_8C.patch
-          git -C lib/CommonLibSSE-NG apply ../../patches/CommonLibSSE-NG-TESObjectREFR-Unk_8C.patch
+          $devCmd = Join-Path $vsPath "Common7\Tools\VsDevCmd.bat"
 
-      - name: Configure
-        shell: pwsh
-        run: xmake f -m releasedbg --skyrim_vr=n
+          $envLines = cmd /c "`"$devCmd`" -arch=x64 -host_arch=x64 && set"
 
-      - name: Build plugin
-        shell: pwsh
-        run: xmake build RaceMenuAtelier
+          foreach ($line in $envLines) {
+            if ($line -match '^([^=]+)=(.*)$') {
+              [Environment]::SetEnvironmentVariable(
+                $matches[1],
+                $matches[2],
+                "Process"
+              )
+            }
+          }
 
-      - name: Package MO2-ready files
-        shell: pwsh
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1 -NoArchive
+          cl /Bv
 
-      - name: Upload build output
-        uses: actions/upload-artifact@v4
-        with:
-          name: RaceMenuAtelier-Windows-x64-${{ github.sha }}
-          path: |
+          xmake f -m release -a x64
+          xmake -y
             build/windows/x64/releasedbg/RaceMenuAtelier.dll
             dist/RaceMenu Atelier/**
           if-no-files-found: error
