@@ -1,33 +1,59 @@
-name: Setup MSVC and Build
+name: Windows x64 Build
+
+"on":
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build RaceMenu Atelier
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Locate Visual Studio
+        id: vs
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-
           $vsPath = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 
           if (-not $vsPath) {
-            throw "Visual Studio C++ Build Tools not found"
+            throw "MSVC C++ compiler not found"
           }
 
-          $devCmd = Join-Path $vsPath "Common7\Tools\VsDevCmd.bat"
+          "vs_path=$vsPath" >> $env:GITHUB_OUTPUT
 
+      - name: Setup MSVC and Build
+        shell: pwsh
+        env:
+          VS_PATH: ${{ steps.vs.outputs.vs_path }}
+        run: |
+          $devCmd = Join-Path $env:VS_PATH "Common7\Tools\VsDevCmd.bat"
           $envLines = cmd /c "`"$devCmd`" -arch=x64 -host_arch=x64 && set"
 
           foreach ($line in $envLines) {
             if ($line -match '^([^=]+)=(.*)$') {
-              [Environment]::SetEnvironmentVariable(
-                $matches[1],
-                $matches[2],
-                "Process"
-              )
+              [Environment]::SetEnvironmentVariable($matches[1], $matches[2], "Process")
             }
           }
 
           cl /Bv
-
           xmake f -m release -a x64
           xmake -y
-            build/windows/x64/releasedbg/RaceMenuAtelier.dll
-            dist/RaceMenu Atelier/**
+
+      - name: Upload build artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RaceMenuAtelier-Windows-x64
+          path: |
+            build/**/*.dll
+            **/Release/*.dll
           if-no-files-found: error
-          retention-days: 14
