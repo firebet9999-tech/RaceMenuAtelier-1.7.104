@@ -75,7 +75,7 @@ jobs:
             throw "xmake configuration failed"
           }
 
-          xmake -y build RaceMenuAtelier
+          xmake build -y RaceMenuAtelier
 
           if ($LASTEXITCODE -ne 0) {
             throw "Build failed"
