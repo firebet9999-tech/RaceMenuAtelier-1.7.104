@@ -69,7 +69,7 @@ jobs:
           where.exe cl
           xmake --version
 
-          xmake f -m releasedbg --skyrim_vr=n
+          xmake f -y -m releasedbg --skyrim_vr=n
 
           if ($LASTEXITCODE -ne 0) {
             throw "xmake configuration failed"
