@@ -4,6 +4,9 @@
 
 #include <nlohmann/json.hpp>
 #include <initializer_list>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace RMA::Bridge
 {
@@ -190,6 +193,58 @@ namespace RMA::Bridge
 				a_label, a_found, a_value.IsObject(), a_value.IsArray(), a_value.IsString(), a_value.IsNumber(), a_value.IsBool());
 		}
 
+		const char* GFxKind(const RE::GFxValue& a_value)
+		{
+			if (a_value.IsArray()) return "array";
+			if (a_value.IsDisplayObject()) return "display-object";
+			if (a_value.IsObject()) return "object";
+			if (a_value.IsString()) return "string";
+			if (a_value.IsNumber()) return "number";
+			if (a_value.IsBool()) return "bool";
+			if (a_value.IsNull()) return "null";
+			if (a_value.IsUndefined()) return "undefined";
+			return "other";
+		}
+
+		void DumpGFxMembers(const RE::GFxValue& a_object, const std::string& a_label, std::uint32_t a_depth = 0)
+		{
+			if (!a_object.IsObject()) {
+				return;
+			}
+
+			std::vector<std::pair<std::string, RE::GFxValue>> members;
+			a_object.VisitMembers([&](const char* a_name, const RE::GFxValue& a_value) {
+				if (members.size() < 100) {
+					members.emplace_back(a_name ? a_name : "<null-name>", a_value);
+				}
+			});
+
+			logger::info("[bridge-diagnostic] members {} count={} depth={}", a_label, members.size(), a_depth);
+			for (const auto& [name, value] : members) {
+				if (value.IsArray()) {
+					logger::info("[bridge-diagnostic] member {}.{} kind=array size={}", a_label, name, value.GetArraySize());
+				} else if (value.IsString()) {
+					logger::info("[bridge-diagnostic] member {}.{} kind=string value='{}'", a_label, name, value.GetString());
+				} else if (value.IsNumber()) {
+					logger::info("[bridge-diagnostic] member {}.{} kind=number value={}", a_label, name, value.GetNumber());
+				} else {
+					logger::info("[bridge-diagnostic] member {}.{} kind={}", a_label, name, GFxKind(value));
+				}
+				if (a_depth == 0 && value.IsObject() && !value.IsArray()) {
+					DumpGFxMembers(value, a_label + "." + name, 1);
+				}
+				if (a_depth == 0 && value.IsArray() && value.GetArraySize() > 0) {
+					RE::GFxValue first;
+					if (value.GetElement(0, &first) && first.IsObject() && !first.IsArray()) {
+						DumpGFxMembers(first, a_label + "." + name + "[0]", 1);
+					}
+				}
+			}
+			if (members.size() == 100) {
+				logger::info("[bridge-diagnostic] member listing capped at 100 for {}", a_label);
+			}
+		}
+
 		void TraceGFxPath(RE::GFxMovieView* a_movie, const char* a_path, std::initializer_list<const char*> a_members)
 		{
 			if (!a_movie) {
@@ -224,6 +279,14 @@ namespace RMA::Bridge
 				return;
 			}
 			TraceGFxPath(movie.get(), "panels", { "RaceSexMenuBaseInstance", "RaceSexPanelsInstance" });
+			RE::GFxValue menuBase;
+			if (movie->GetVariable(&menuBase, "_root.RaceSexMenuBaseInstance") && menuBase.IsObject()) {
+				DumpGFxMembers(menuBase, "RaceSexMenuBaseInstance");
+			}
+			RE::GFxValue panels;
+			if (movie->GetVariable(&panels, kPanels) && panels.IsObject()) {
+				DumpGFxMembers(panels, "RaceSexPanelsInstance");
+			}
 			TraceGFxPath(movie.get(), "direct category list", { "RaceSexMenuBaseInstance", "RaceSexPanelsInstance", "slidingCategoryList", "categoryList", "entryList" });
 			TraceGFxPath(movie.get(), "direct entry list", { "RaceSexMenuBaseInstance", "RaceSexPanelsInstance", "itemList", "entryList" });
 
