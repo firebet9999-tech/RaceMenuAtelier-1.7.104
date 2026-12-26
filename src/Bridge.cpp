@@ -167,7 +167,7 @@ namespace RMA::Bridge
 				return;
 			}
 			RE::GFxValue list;
-			if (!movie->GetVariable(&list, Path(".racePanel.itemList.entryList").c_str()) || !list.IsArray() ||
+			if (!movie->GetVariable(&list, Path(".itemList.entryList").c_str()) || !list.IsArray() ||
 				static_cast<std::uint32_t>(a_ref.swfIndex) >= list.GetArraySize()) {
 				return;
 			}
@@ -224,11 +224,10 @@ namespace RMA::Bridge
 				return;
 			}
 			TraceGFxPath(movie.get(), "panels", { "RaceSexMenuBaseInstance", "RaceSexPanelsInstance" });
-			TraceGFxPath(movie.get(), "racePanel", { "RaceSexMenuBaseInstance", "RaceSexPanelsInstance", "racePanel" });
-			TraceGFxPath(movie.get(), "category list", { "RaceSexMenuBaseInstance", "RaceSexPanelsInstance", "racePanel", "slidingCategoryList", "categoryList", "entryList" });
-			TraceGFxPath(movie.get(), "entry list", { "RaceSexMenuBaseInstance", "RaceSexPanelsInstance", "racePanel", "itemList", "entryList" });
+			TraceGFxPath(movie.get(), "direct category list", { "RaceSexMenuBaseInstance", "RaceSexPanelsInstance", "slidingCategoryList", "categoryList", "entryList" });
+			TraceGFxPath(movie.get(), "direct entry list", { "RaceSexMenuBaseInstance", "RaceSexPanelsInstance", "itemList", "entryList" });
 
-			const auto categoryPath = Path(".racePanel.slidingCategoryList.categoryList.entryList");
+			const auto categoryPath = Path(".slidingCategoryList.categoryList.entryList");
 			RE::GFxValue categories;
 			const bool categoriesFound = movie->GetVariable(&categories, categoryPath.c_str());
 			logger::info("[bridge-diagnostic] categories path='{}' found={} array={}", categoryPath, categoriesFound, categories.IsArray());
@@ -249,7 +248,7 @@ namespace RMA::Bridge
 				logger::warn("[bridge-diagnostic] category list unavailable or not an array");
 			}
 
-			const auto entryPath = Path(".racePanel.itemList.entryList");
+			const auto entryPath = Path(".itemList.entryList");
 			RE::GFxValue list;
 			const bool entriesFound = movie->GetVariable(&list, entryPath.c_str());
 			logger::info("[bridge-diagnostic] entries path='{}' found={} array={}", entryPath, entriesFound, list.IsArray());
@@ -566,7 +565,7 @@ namespace RMA::Bridge
 			std::uint32_t count = 0;
 			std::uint32_t makeupTotal = 0;
 			RE::GFxValue  list;
-			if (movie->GetVariable(&list, Path(".racePanel.itemList.entryList").c_str()) && list.IsArray()) {
+			if (movie->GetVariable(&list, Path(".itemList.entryList").c_str()) && list.IsArray()) {
 				count = list.GetArraySize();
 			}
 			RE::GFxValue makeup;
@@ -1034,7 +1033,7 @@ namespace RMA::Bridge
 			}
 			RE::GFxValue list;
 			RE::GFxValue entry;
-			if (!movie->GetVariable(&list, Path(".racePanel.itemList.entryList").c_str()) || !list.IsArray() ||
+			if (!movie->GetVariable(&list, Path(".itemList.entryList").c_str()) || !list.IsArray() ||
 				static_cast<std::uint32_t>(a_ref.swfIndex) >= list.GetArraySize() ||
 				!list.GetElement(static_cast<std::uint32_t>(a_ref.swfIndex), &entry) || !entry.IsObject() ||
 				GetStr(entry, "callbackName") != a_ref.callback) {
