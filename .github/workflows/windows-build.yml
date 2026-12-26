@@ -1,11 +1,10 @@
+
 name: Build RaceMenu Atelier
 
-"on":
-  workflow_dispatch:
+on:
   push:
-    branches:
-      - main
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -20,17 +19,32 @@ jobs:
       - name: Install xmake
         uses: xmake-io/github-action-setup-xmake@v1
         with:
-          xmake-version: latest
+          xmake-version: '3.1.3'
 
-      - name: Install project dependencies
+      - name: Prepare dependency folder
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force lib | Out-Null
 
-          git clone --depth 1 --branch ng https://github.com/alandtse/CommonLibVR.git lib/CommonLibSSE-NG
+      - name: Cache CommonLib and SKSE API
+        uses: actions/cache@v4
+        id: dependency-cache
+        with:
+          path: |
+            lib/CommonLibSSE-NG
+            lib/SKSE-Menu-Framework-3-API
+          key: skyrim-ae-dependencies-commonlib-ng-v1
 
+      - name: Install project dependencies
+        if: steps.dependency-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch ng https://github.com/alandtse/CommonLibVR.git lib/CommonLibSSE-NG
           git clone --depth 1 https://github.com/QTR-Modding/SKSE-Menu-Framework-3-API.git lib/SKSE-Menu-Framework-3-API
 
+      - name: Verify dependencies
+        shell: pwsh
+        run: |
           if (-not (Test-Path "lib/CommonLibSSE-NG")) {
             throw "CommonLibSSE-NG missing"
           }
