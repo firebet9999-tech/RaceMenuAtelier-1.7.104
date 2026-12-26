@@ -3,6 +3,7 @@
 #include "FaceExport.h"
 
 #include <nlohmann/json.hpp>
+#include <initializer_list>
 
 namespace RMA::Bridge
 {
@@ -183,12 +184,49 @@ namespace RMA::Bridge
 		// ------------------------------------------------------------------
 		// reading RaceMenu
 
+		void LogGFxValue(const char* a_label, bool a_found, const RE::GFxValue& a_value)
+		{
+			logger::info("[bridge-diagnostic] {} found={} object={} array={} string={} number={} bool={}",
+				a_label, a_found, a_value.IsObject(), a_value.IsArray(), a_value.IsString(), a_value.IsNumber(), a_value.IsBool());
+		}
+
+		void TraceGFxPath(RE::GFxMovieView* a_movie, const char* a_path, std::initializer_list<const char*> a_members)
+		{
+			if (!a_movie) {
+				return;
+			}
+			RE::GFxValue current;
+			const bool rootFound = a_movie->GetVariable(&current, "_root");
+			LogGFxValue("_root", rootFound, current);
+			if (!rootFound || !current.IsObject()) {
+				return;
+			}
+			std::string prefix = "_root";
+			for (const auto* member : a_members) {
+				RE::GFxValue next;
+				const bool found = current.GetMember(member, &next);
+				prefix += ".";
+				prefix += member;
+				LogGFxValue(prefix.c_str(), found, next);
+				if (!found || !next.IsObject()) {
+					return;
+				}
+				current = next;
+			}
+			logger::info("[bridge-diagnostic] path trace complete: {}", a_path);
+		}
+
 		void ReadSnapshot(Snapshot& a_out)
 		{
 			auto movie = Movie();
 			if (!movie) {
+				logger::warn("[bridge-diagnostic] RaceSexMenu movie view is null");
 				return;
 			}
+			TraceGFxPath(movie.get(), "panels", { "RaceSexMenuBaseInstance", "RaceSexPanelsInstance" });
+			TraceGFxPath(movie.get(), "racePanel", { "RaceSexMenuBaseInstance", "RaceSexPanelsInstance", "racePanel" });
+			TraceGFxPath(movie.get(), "category list", { "RaceSexMenuBaseInstance", "RaceSexPanelsInstance", "racePanel", "slidingCategoryList", "categoryList", "entryList" });
+			TraceGFxPath(movie.get(), "entry list", { "RaceSexMenuBaseInstance", "RaceSexPanelsInstance", "racePanel", "itemList", "entryList" });
 
 			const auto categoryPath = Path(".racePanel.slidingCategoryList.categoryList.entryList");
 			RE::GFxValue categories;
