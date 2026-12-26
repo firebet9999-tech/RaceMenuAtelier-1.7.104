@@ -190,8 +190,12 @@ namespace RMA::Bridge
 				return;
 			}
 
+			const auto categoryPath = Path(".racePanel.slidingCategoryList.categoryList.entryList");
 			RE::GFxValue categories;
-			if (movie->GetVariable(&categories, Path(".racePanel.slidingCategoryList.categoryList.entryList").c_str()) && categories.IsArray()) {
+			const bool categoriesFound = movie->GetVariable(&categories, categoryPath.c_str());
+			logger::info("[bridge-diagnostic] categories path='{}' found={} array={}", categoryPath, categoriesFound, categories.IsArray());
+			if (categoriesFound && categories.IsArray()) {
+				logger::info("[bridge-diagnostic] category array size={}", categories.GetArraySize());
 				for (std::uint32_t i = 0; i < categories.GetArraySize(); ++i) {
 					RE::GFxValue e;
 					if (!categories.GetElement(i, &e) || !e.IsObject()) {
@@ -203,17 +207,29 @@ namespace RMA::Bridge
 					category.textFilter = GetStr(e, "textFilter");
 					a_out.categories.push_back(std::move(category));
 				}
+			} else {
+				logger::warn("[bridge-diagnostic] category list unavailable or not an array");
 			}
 
+			const auto entryPath = Path(".racePanel.itemList.entryList");
 			RE::GFxValue list;
-			if (movie->GetVariable(&list, Path(".racePanel.itemList.entryList").c_str()) && list.IsArray()) {
+			const bool entriesFound = movie->GetVariable(&list, entryPath.c_str());
+			logger::info("[bridge-diagnostic] entries path='{}' found={} array={}", entryPath, entriesFound, list.IsArray());
+			std::uint32_t rawCount = 0;
+			std::uint32_t objectCount = 0;
+			std::uint32_t rejectedDisabled = 0;
+			std::uint32_t rejectedText = 0;
+			std::uint32_t rejectedType = 0;
+			if (entriesFound && list.IsArray()) {
 				const auto count = std::min(list.GetArraySize(), kMaxEntries);
+				rawCount = count;
 				a_out.entries.reserve(count);
 				for (std::uint32_t i = 0; i < count; ++i) {
 					RE::GFxValue e;
 					if (!list.GetElement(i, &e) || !e.IsObject()) {
 						continue;
 					}
+					++objectCount;
 					Entry entry;
 					entry.swfIndex = static_cast<int>(i);
 					entry.rawText = GetStr(e, "text");
@@ -236,12 +252,27 @@ namespace RMA::Bridge
 					entry.texture = GetStr(e, "texture");
 					entry.listType = static_cast<int>(GetNum(e, "listType", -1));
 					entry.description = GetStr(e, "raceDescription");
-					if (!entry.enabled || entry.rawText.empty() || entry.type < 1 || entry.type > 7) {
+					if (i < 8) {
+						logger::info("[bridge-diagnostic] entry[{}]: text='{}' type={} enabled={} callback='{}' sliderID={}", i, entry.rawText, entry.type, entry.enabled, entry.callback, entry.sliderID);
+					}
+					if (!entry.enabled) {
+						++rejectedDisabled;
+						continue;
+					}
+					if (entry.rawText.empty()) {
+						++rejectedText;
+						continue;
+					}
+					if (entry.type < 1 || entry.type > 7) {
+						++rejectedType;
 						continue;
 					}
 					a_out.entries.push_back(std::move(entry));
 				}
+			} else {
+				logger::warn("[bridge-diagnostic] entry list unavailable or not an array");
 			}
+			logger::info("[bridge-diagnostic] entries raw={} objects={} accepted={} rejected(disabled={}, emptyText={}, type={})", rawCount, objectCount, a_out.entries.size(), rejectedDisabled, rejectedText, rejectedType);
 
 			// what the bottom bar shows as chosen for lists other mods add (Apprentice: ClassValue, TraitValue)
 			RE::GFxValue playerInfo;
